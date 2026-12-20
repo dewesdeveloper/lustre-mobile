@@ -1,51 +1,73 @@
 import { themedStyles } from '@/theme/themedStyles';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronLeft, Headphones, Mic, MicOff, PhoneOff, Send, UserPlus, X } from 'lucide-react-native';
+import {
+  ChevronLeft, Headphones, Maximize2, Mic, MicOff, Monitor, MonitorOff, PhoneOff, SwitchCamera, UserPlus, Video, VideoOff, X,
+} from 'lucide-react-native';
 
 import api from '@/api/client';
 import { onChatEvent } from '@/api/chat';
 import { getPresence } from '@/api/presence';
 import {
-  deleteVoiceChatMessage, getVoiceChatHistory, inviteToVoiceChannel, leaveVoiceChannel, membersOf, moderateVoice,
-  sendVoiceChat, toggleVoiceDeaf, toggleVoiceMute, useVoice,
-  type VoiceChatMessage, type VoiceMember,
+  inviteToVoiceChannel, leaveVoiceChannel, membersOf, moderateVoice, moveVoiceMember, switchVoiceCamera, toggleVoiceDeaf,
+  toggleVoiceMute, toggleVoiceScreenShare, toggleVoiceVideo, useVoice, voiceChannelsOf, voiceVideoTiles,
+  type VoiceMember,
 } from '@/api/voiceChannel';
+import RtcVideoView, { isVideoSupported } from '@/components/RtcVideoView';
+import ChannelChat from '@/components/voice/ChannelChat';
 import VoiceAvatar from '@/components/voice/VoiceAvatar';
-import { canModerate } from '@/utils/roles';
-import { useAuth } from '@/context/AuthContext';
-import { apiError } from '@/utils/apiError';
 import { L } from '@/constants/lustre';
 
 /** Экран голосового канала: участники, управление звуком, приглашения и чат канала. */
 export default function VoiceRoomScreen() {
   const voice = useVoice();
-  const { user } = useAuth();
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [focus, setFocus] = useState<string | null>(null);
 
   const channelId = voice.channelId;
   const communityId = voice.communityId;
   const members = channelId && communityId ? membersOf(communityId, channelId) : [];
   const canManage = !!(communityId && voice.communities[communityId]?.canManage);
+  const channel = communityId ? voice.communities[communityId]?.channels.find((c) => c.id === channelId) : undefined;
 
   // вышли из канала (сами, кик, удаление) — экран больше не нужен
   useEffect(() => {
     if (voice.status === 'idle' && router.canGoBack()) router.back();
   }, [voice.status]);
 
+  const otherChannels = voiceChannelsOf(communityId ? voice.communities[communityId] : undefined).filter((c) => c.id !== channelId);
+
+  const moveMenu = (m: VoiceMember) => {
+    const name = m.user.display_name || m.user.username;
+    Alert.alert(`Перенести ${name}`, 'В какой канал?', [
+      ...otherChannels.slice(0, 6).map((c) => ({ text: c.name, onPress: () => moveVoiceMember(m.user_id, c.id) })),
+      { text: 'Отмена', style: 'cancel' as const },
+    ]);
+  };
+
   const memberMenu = (m: VoiceMember) => {
     if (!canManage || m.user_id === voice.selfId) return;
     const name = m.user.display_name || m.user.username;
     Alert.alert(name, 'Модерация голосового канала', [
       { text: m.server_mute ? 'Разрешить микрофон' : 'Выключить микрофон', onPress: () => moderateVoice(m.user_id, m.server_mute ? 'unmute' : 'mute') },
-      { text: 'Отключить от канала', style: 'destructive', onPress: () => moderateVoice(m.user_id, 'disconnect') },
-      { text: 'Отмена', style: 'cancel' },
+      ...(otherChannels.length ? [{ text: 'Перенести в другой канал', onPress: () => moveMenu(m) }] : []),
+      { text: 'Отключить от канала', style: 'destructive' as const, onPress: () => moderateVoice(m.user_id, 'disconnect') },
+      { text: 'Отмена', style: 'cancel' as const },
     ]);
   };
+
+  // videoVersion в зависимостях: потоки живут в LiveKit, стор только сигналит об изменениях
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tiles = useMemo(() => (isVideoSupported() ? voiceVideoTiles() : []), [voice.videoVersion, voice.video, voice.status, members.length]);
+  const nameOf = (id: number) => {
+    const m = members.find((x) => x.user_id === id);
+    return id === voice.selfId ? 'Вы' : m?.user.display_name || m?.user.username || 'Участник';
+  };
+  const focused = tiles.find((t) => `${t.userId}-${t.kind}` === focus);
 
   if (!channelId) {
     return (
@@ -89,6 +111,29 @@ export default function VoiceRoomScreen() {
           {voice.status === 'connecting' ? <ActivityIndicator color={L.accent} style={styles.spinner} /> : null}
         </ScrollView>
 
+        {tiles.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles}>
+            {tiles.map((t) => (
+              <Pressable key={`${t.userId}-${t.kind}`} onPress={() => setFocus(`${t.userId}-${t.kind}`)} style={styles.tile}>
+                {t.stream ? (
+                  <RtcVideoView
+                    streamURL={t.stream.toURL()}
+                    style={styles.tileVideo}
+                    objectFit={t.kind === 'screen' ? 'contain' : 'cover'}
+                    mirror={t.local}
+                    zOrder={1}
+                  />
+                ) : null}
+                <View style={styles.tileLabel}>
+                  {t.kind === 'screen' ? <Monitor size={10} color="#fff" /> : null}
+                  <Text style={styles.tileText} numberOfLines={1}>{nameOf(t.userId)}</Text>
+                  <Maximize2 size={10} color="#fff" />
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+
         <View style={styles.controls}>
           <Ctrl
             label={voice.serverMute ? 'Выкл. модер.' : voice.selfMute ? 'Микрофон' : 'Микрофон'}
@@ -104,13 +149,63 @@ export default function VoiceRoomScreen() {
             icon={<Headphones size={18} color="#fff" />}
             onPress={toggleVoiceDeaf}
           />
-          <Ctrl label="Пригласить" icon={<UserPlus size={18} color="#fff" />} onPress={() => setInviteOpen(true)} />
+          {isVideoSupported() ? (
+            <Ctrl
+              label="Камера"
+              on={voice.video}
+              icon={voice.video ? <Video size={18} color="#fff" /> : <VideoOff size={18} color="#fff" />}
+              onPress={() => void toggleVoiceVideo()}
+              onLongPress={voice.video ? switchVoiceCamera : undefined}
+            />
+          ) : null}
+          {isVideoSupported() && Platform.OS === 'android' ? (
+            <Ctrl
+              label="Экран"
+              on={voice.stream}
+              icon={voice.stream ? <MonitorOff size={18} color="#fff" /> : <Monitor size={18} color="#fff" />}
+              onPress={() => void toggleVoiceScreenShare()}
+            />
+          ) : null}
+          <Ctrl label="Позвать" icon={<UserPlus size={18} color="#fff" />} onPress={() => setInviteOpen(true)} />
           <Ctrl label="Выйти" danger icon={<PhoneOff size={18} color="#fff" />} onPress={() => void leaveVoiceChannel()} />
         </View>
-        {canManage ? <Text style={styles.hint}>Долгое нажатие на участника — модерация</Text> : null}
+        {canManage || voice.video ? (
+          <Text style={styles.hint}>
+            {[canManage ? 'Долгое нажатие на участника — модерация' : '', voice.video ? 'долгое на «Камера» — сменить камеру' : '']
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        ) : null}
 
-        <VoiceChat channelId={channelId} meId={voice.selfId} canDeleteAny={canManage || canModerate(user?.role)} />
+        {channel ? <ChannelChat communityId={communityId!} channel={channel} variant="panel" /> : null}
       </KeyboardAvoidingView>
+
+      <Modal visible={!!focused} transparent animationType="fade" onRequestClose={() => setFocus(null)}>
+        <View style={styles.stage}>
+          {focused?.stream ? (
+            <RtcVideoView
+              streamURL={focused.stream.toURL()}
+              style={styles.stageVideo}
+              objectFit="contain"
+              mirror={focused.local}
+              zOrder={2}
+            />
+          ) : null}
+          <View style={styles.stageBar}>
+            <Text style={styles.stageText} numberOfLines={1}>
+              {focused ? `${nameOf(focused.userId)}${focused.kind === 'screen' ? ' · экран' : ''}` : ''}
+            </Text>
+            {focused?.local ? (
+              <Pressable onPress={switchVoiceCamera} hitSlop={10} accessibilityLabel="Сменить камеру">
+                <SwitchCamera size={20} color="#fff" />
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => setFocus(null)} hitSlop={10} accessibilityLabel="Закрыть">
+              <X size={22} color="#fff" />
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <InviteDialog
         visible={inviteOpen}
@@ -122,108 +217,14 @@ export default function VoiceRoomScreen() {
   );
 }
 
-function Ctrl({ label, icon, onPress, on, danger }: { label: string; icon: React.ReactNode; onPress: () => void; on?: boolean; danger?: boolean }) {
+function Ctrl({
+  label, icon, onPress, onLongPress, on, danger,
+}: { label: string; icon: React.ReactNode; onPress: () => void; onLongPress?: () => void; on?: boolean; danger?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={styles.ctrl} accessibilityLabel={label}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} style={styles.ctrl} accessibilityLabel={label}>
       <View style={[styles.ctrlBtn, on && styles.ctrlOn, danger && styles.ctrlDanger]}>{icon}</View>
       <Text style={styles.ctrlLabel} numberOfLines={1}>{label}</Text>
     </Pressable>
-  );
-}
-
-/** Текстовый чат голосового канала (живые сообщения — по WS). */
-function VoiceChat({ channelId, meId, canDeleteAny }: { channelId: number; meId: number; canDeleteAny: boolean }) {
-  const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
-  const [text, setText] = useState('');
-  const [error, setError] = useState('');
-  const listRef = useRef<FlatList<VoiceChatMessage>>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      getVoiceChatHistory(channelId)
-        .then((m) => { if (alive) setMessages(m); })
-        .catch(() => {});
-    const kickoff = setTimeout(() => {
-      setMessages([]);
-      setError('');
-      void load();
-    }, 0);
-    const off = onChatEvent((raw) => {
-      const d = raw as Record<string, any>;
-      if (d.type === '__open') { void load(); return; }
-      if (d.channel_id !== channelId) return;
-      if (d.type === 'voice.chat') {
-        const msg = d.message as VoiceChatMessage;
-        setMessages((prev) => (prev.some((m) => m.ID === msg.ID) ? prev : [...prev, msg]));
-      } else if (d.type === 'voice.chat.deleted') {
-        setMessages((prev) => prev.filter((m) => m.ID !== d.message_id));
-      } else if (d.type === 'chat.rate_limited') {
-        setError(d.error || 'Слишком часто — подождите немного');
-      }
-    });
-    return () => { alive = false; clearTimeout(kickoff); off(); };
-  }, [channelId]);
-
-  const submit = () => {
-    const content = text.trim();
-    if (!content) return;
-    if (!sendVoiceChat(channelId, content)) {
-      setError('Нет соединения с сервером');
-      return;
-    }
-    setError('');
-    setText('');
-  };
-
-  const remove = (m: VoiceChatMessage) => {
-    Alert.alert('Удалить сообщение?', m.content.slice(0, 120), [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () => void deleteVoiceChatMessage(m.ID)
-          .then(() => setMessages((prev) => prev.filter((x) => x.ID !== m.ID)))
-          .catch((e) => setError(apiError(e, 'Не удалось удалить'))),
-      },
-    ]);
-  };
-
-  return (
-    <View style={styles.chat}>
-      <Text style={styles.chatHead}>Чат канала</Text>
-      <FlatList
-        ref={listRef}
-        data={messages}
-        keyExtractor={(m) => String(m.ID)}
-        style={styles.flex}
-        contentContainerStyle={styles.chatList}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
-        ListEmptyComponent={<Text style={styles.chatEmpty}>Сообщений пока нет</Text>}
-        renderItem={({ item: m }) => (
-          <Pressable onLongPress={() => (m.author_id === meId || canDeleteAny) && remove(m)} style={styles.msg}>
-            <Text style={styles.msgAuthor}>{m.author?.profile?.display_name || m.author?.username || 'Игрок'}</Text>
-            <Text style={styles.msgText}>{m.content}</Text>
-          </Pressable>
-        )}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.composer}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder="Сообщение в канал…"
-          placeholderTextColor={L.muted}
-          maxLength={2000}
-          style={styles.input}
-          onSubmitEditing={submit}
-          returnKeyType="send"
-        />
-        <Pressable onPress={submit} disabled={!text.trim()} style={[styles.send, !text.trim() && styles.disabled]} accessibilityLabel="Отправить">
-          <Send size={16} color="#0b0210" />
-        </Pressable>
-      </View>
-    </View>
   );
 }
 
@@ -311,24 +312,23 @@ const styles = themedStyles(() => ({
   memberName: { color: L.text, fontSize: 10, fontFamily: 'JetBrainsMono_400Regular', maxWidth: 64 },
   memberIcons: { flexDirection: 'row', gap: 3, height: 12 },
   spinner: { marginVertical: 12 },
+  tiles: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+  tile: { width: 200, height: 120, backgroundColor: '#000', borderWidth: 1, borderColor: L.border, overflow: 'hidden' },
+  tileVideo: { width: '100%', height: '100%' },
+  tileLabel: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6, paddingVertical: 3, backgroundColor: 'rgba(0,0,0,0.55)' },
+  tileText: { flex: 1, color: '#fff', fontSize: 10, fontFamily: 'JetBrainsMono_700Bold' },
+  stage: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
+  stageVideo: { width: '100%', height: '100%' },
+  stageBar: { position: 'absolute', top: 44, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  stageText: { flex: 1, color: '#fff', fontSize: 13, fontFamily: 'JetBrainsMono_700Bold' },
   controls: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingBottom: 6 },
-  ctrl: { alignItems: 'center', gap: 4, width: 76 },
+  ctrl: { alignItems: 'center', gap: 4, width: 62 },
   ctrlBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: L.cardAlt, borderWidth: 1, borderColor: L.border },
   ctrlOn: { borderColor: L.success },
   ctrlDanger: { backgroundColor: L.danger, borderColor: L.danger },
   ctrlLabel: { color: L.muted, fontSize: 10, fontFamily: 'JetBrainsMono_700Bold' },
   hint: { color: L.muted, fontSize: 10, fontFamily: 'JetBrainsMono_400Regular', textAlign: 'center', marginBottom: 4 },
-  chat: { flex: 1, borderTopWidth: 1, borderTopColor: L.border, marginTop: 6 },
-  chatHead: { color: L.text, fontSize: 11, fontFamily: 'JetBrainsMono_700Bold', textTransform: 'uppercase', letterSpacing: 1, paddingHorizontal: 16, paddingTop: 10 },
-  chatList: { padding: 16, paddingTop: 8, gap: 8 },
   chatEmpty: { color: L.muted, fontSize: 12, fontFamily: 'JetBrainsMono_400Regular', textAlign: 'center', paddingVertical: 16 },
-  msg: { gap: 2 },
-  msgAuthor: { color: L.accent, fontSize: 11, fontFamily: 'JetBrainsMono_700Bold' },
-  msgText: { color: L.text, fontSize: 13, fontFamily: 'JetBrainsMono_400Regular', lineHeight: 18 },
-  error: { color: L.danger, fontSize: 11, fontFamily: 'JetBrainsMono_400Regular', paddingHorizontal: 16 },
-  composer: { flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: L.border },
-  input: { flex: 1, backgroundColor: L.cardAlt, borderWidth: 1, borderColor: L.border, paddingHorizontal: 12, paddingVertical: 9, color: L.text, fontSize: 13, fontFamily: 'JetBrainsMono_400Regular' },
-  send: { width: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: L.accent },
   disabled: { opacity: 0.5 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   emptyText: { color: L.muted, fontSize: 14, fontFamily: 'JetBrainsMono_400Regular' },

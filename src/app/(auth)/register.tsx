@@ -6,10 +6,10 @@ import { Link, router } from 'expo-router';
 import api from '@/api/client';
 import { Button, ErrorText, Input, Label, Screen } from '@/components/ui/form';
 import { L } from '@/constants/lustre';
+import { errorText } from '@/utils/apiError';
 
 function errMsg(e: unknown): string {
-  const err = e as { response?: { data?: { error?: string } }; message?: string };
-  return err?.response?.data?.error || err?.message || 'Не удалось зарегистрироваться';
+  return errorText(e, 'Не удалось зарегистрироваться');
 }
 
 export default function RegisterScreen() {

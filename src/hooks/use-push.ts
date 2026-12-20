@@ -29,7 +29,10 @@ export function useNotificationObserver(): void {
 
     const redirect = (response: import('expo-notifications').NotificationResponse | null) => {
       const data = response?.notification?.request?.content?.data as
-        | { type?: string; url?: unknown; conversation_id?: number; caller_id?: number; caller_username?: string }
+        | {
+            type?: string; url?: unknown; conversation_id?: number; caller_id?: number; caller_username?: string;
+            community_id?: number; channel_id?: number; message_id?: number;
+          }
         | undefined;
       // Звонок: открываем диалог с звонившим
       if (data?.type === 'call' && data.conversation_id) {
@@ -41,6 +44,11 @@ export function useNotificationObserver(): void {
             otherId: String(data.caller_id ?? ''),
           },
         });
+        return;
+      }
+      // Упоминание в канале сообщества: открываем канал на этом сообщении
+      if (data?.type === 'community_mention' && data.community_id && data.channel_id) {
+        router.push(`/community/channel/${data.channel_id}?community=${data.community_id}&jump=${data.message_id ?? ''}` as Href);
         return;
       }
       const url = data?.url;

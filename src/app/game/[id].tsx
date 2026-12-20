@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   Building2,
   Calendar,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -25,6 +26,7 @@ import {
   ExternalLink,
   Gamepad2,
   Heart,
+  Bookmark,
   Info,
   Languages,
   Meh,
@@ -44,7 +46,9 @@ import * as Clipboard from 'expo-clipboard';
 
 import api from '@/api/client';
 import { deleteReview, getGameReviews, type GameReview } from '@/api/reviews';
+import { addToWishlist, getWishlist, removeGameFromWishlist } from '@/api/wishlist';
 import ReviewComposer from '@/components/game/ReviewComposer';
+import AvatarFrame from '@/components/profile/AvatarFrame';
 import RemoteInstallPanel from '@/components/game/RemoteInstallPanel';
 import { useAuth } from '@/context/AuthContext';
 import { canModerate } from '@/utils/roles';
@@ -196,6 +200,8 @@ export default function GameScreen() {
   const [inLibrary, setInLibrary] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [libBusy, setLibBusy] = useState(false);
+  const [inWishlist, setInWishlist] = useState(false);
+  const [wishBusy, setWishBusy] = useState(false);
   const [reviews, setReviews] = useState<GameReview[]>([]);
   const [posCount, setPosCount] = useState(0);
   const [negCount, setNegCount] = useState(0);
@@ -248,6 +254,11 @@ export default function GameScreen() {
         applyReviews(r);
       })
       .catch(() => {});
+    getWishlist()
+      .then((items) => {
+        if (!cancelled) setInWishlist(items.some((i) => i.game_id === Number(id)));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -283,6 +294,24 @@ export default function GameScreen() {
       setError(apiError(e, 'Не удалось обновить избранное'));
     } finally {
       setLibBusy(false);
+    }
+  };
+
+  const toggleWishlist = async () => {
+    if (!id || wishBusy) return;
+    setWishBusy(true);
+    try {
+      if (inWishlist) {
+        await removeGameFromWishlist(Number(id));
+        setInWishlist(false);
+      } else {
+        await addToWishlist({ game_id: Number(id) });
+        setInWishlist(true);
+      }
+    } catch (e) {
+      setError(apiError(e, 'Не удалось обновить вишлист'));
+    } finally {
+      setWishBusy(false);
     }
   };
 
@@ -382,6 +411,13 @@ export default function GameScreen() {
                 />
               ) : null}
               <ActionButton
+                active={inWishlist}
+                disabled={wishBusy}
+                onPress={toggleWishlist}
+                icon={<Bookmark size={16} color={inWishlist ? L.accent : L.muted} fill={inWishlist ? L.accent : 'transparent'} />}
+                label={inWishlist ? 'В вишлисте' : 'В вишлист'}
+              />
+              <ActionButton
                 onPress={() => setShowQr(true)}
                 icon={<MonitorDown size={16} color="#fff" />}
                 label="Установить на ПК"
@@ -404,14 +440,7 @@ export default function GameScreen() {
             {/* About */}
             {game.description || game.about_game ? (
               <Section title="Об игре" icon={<Shield size={16} color={L.accent} />}>
-                <View style={styles.card}>
-                  {game.description ? (
-                    <Text style={styles.paragraph}>{stripHtml(game.description)}</Text>
-                  ) : null}
-                  {game.about_game ? (
-                    <Text style={[styles.paragraph, styles.paragraphMuted]}>{stripHtml(game.about_game)}</Text>
-                  ) : null}
-                </View>
+                <AboutGame description={stripHtml(game.description || '')} about={stripHtml(game.about_game || '')} />
               </Section>
             ) : null}
 
@@ -521,6 +550,48 @@ export default function GameScreen() {
 function ErrorBanner({ error }: { error: string }) {
   if (!error) return null;
   return <Text style={styles.error}>{error}</Text>;
+}
+
+/** Сколько строк описания видно в свёрнутом виде */
+const ABOUT_COLLAPSED_LINES = 6;
+
+/** Описание игры: длинное сворачивается до нескольких строк, кнопка раскрывает целиком. */
+function AboutGame({ description, about }: { description: string; about: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  // Кнопка нужна, если первый абзац не влезает в свёрнутый вид или есть второй
+  const collapsible = overflows || (!!description && !!about);
+  const first = description || about;
+  const second = description ? about : '';
+
+  return (
+    <View style={styles.card} pointerEvents="box-none">
+      {/* Невидимая копия без ограничения строк: на Android onTextLayout у обрезанного
+          текста отдаёт только видимые строки, поэтому длину меряем по полному тексту */}
+      <Text
+        style={[styles.paragraph, styles.measure]}
+        aria-hidden
+        importantForAccessibility="no-hide-descendants"
+        onTextLayout={(e) => setOverflows(e.nativeEvent.lines.length > ABOUT_COLLAPSED_LINES)}>
+        {first}
+      </Text>
+      <Text style={styles.paragraph} numberOfLines={expanded ? undefined : ABOUT_COLLAPSED_LINES}>
+        {first}
+      </Text>
+      {expanded && second ? <Text style={[styles.paragraph, styles.paragraphMuted]}>{second}</Text> : null}
+      {collapsible ? (
+        <Pressable
+          onPress={() => setExpanded((v) => !v)}
+          style={styles.aboutToggle}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}>
+          <Text style={styles.aboutToggleText}>{expanded ? 'Свернуть' : 'Показать полностью'}</Text>
+          <ChevronDown size={14} color={L.accent} style={expanded ? styles.chevronUp : undefined} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 function Section({
@@ -889,11 +960,14 @@ function Reviews({
       ) : (
         reviews.map((r) => (
           <View key={r.id} style={styles.reviewCard}>
-            <View style={styles.reviewAvatar}>
-              <Text style={styles.reviewAvatarText}>
-                {(r.author?.profile?.display_name || r.author?.username || '?')[0]?.toUpperCase()}
-              </Text>
-            </View>
+            <AvatarFrame
+              avatarUrl={r.author?.profile?.avatar_url}
+              frameId={r.author?.profile?.frame_id}
+              frameUrl={r.author?.profile?.avatar_frame_url}
+              isPro={!!r.author?.profile?.is_pro}
+              size={34}
+              fallback={r.author?.profile?.display_name || r.author?.username}
+            />
             <View style={styles.flexMin}>
               <View style={styles.reviewHeader}>
                 <Text style={styles.reviewAuthor} numberOfLines={1}>
@@ -968,6 +1042,10 @@ const styles = themedStyles(() => ({
   sectionTitle: { color: L.text, fontSize: 13, fontFamily: 'JetBrainsMono_700Bold', textTransform: 'uppercase', letterSpacing: 2 },
 
   card: { backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 0, borderWidth: 1, borderColor: 'rgba(131,56,236,0.12)', padding: 16 },
+  aboutToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10 },
+  aboutToggleText: { color: L.accent, fontSize: 12, fontFamily: 'JetBrainsMono_700Bold', textTransform: 'uppercase', letterSpacing: 1 },
+  measure: { position: 'absolute', left: 16, right: 16, top: 16, opacity: 0 },
+  chevronUp: { transform: [{ rotate: '180deg' }] },
   paragraph: { color: 'rgba(244,244,246,0.62)', fontSize: 13, fontFamily: 'JetBrainsMono_400Regular', lineHeight: 21 },
   paragraphMuted: { color: 'rgba(244,244,246,0.42)', marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(131,56,236,0.12)' },
 
@@ -1041,8 +1119,6 @@ const styles = themedStyles(() => ({
   ratingText: { color: L.muted, fontSize: 11, fontFamily: 'JetBrainsMono_400Regular' },
   reviewsEmpty: { color: L.muted, fontSize: 12, fontFamily: 'JetBrainsMono_400Regular', textAlign: 'center', paddingVertical: 20 },
   reviewCard: { flexDirection: 'row', gap: 10, backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 0, borderWidth: 1, borderColor: 'rgba(131,56,236,0.12)', padding: 12, marginBottom: 8 },
-  reviewAvatar: { width: 34, height: 34, borderRadius: 0, backgroundColor: L.cardAlt, alignItems: 'center', justifyContent: 'center' },
-  reviewAvatarText: { color: L.text, fontSize: 14, fontFamily: 'Tiny5', },
   reviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   reviewAuthor: { color: 'rgba(244,244,246,0.75)', fontSize: 12, fontFamily: 'JetBrainsMono_700Bold', maxWidth: '60%' },
   reviewDelete: { marginLeft: 'auto', padding: 2 },

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
 import { router, type Href } from 'expo-router';
 
+import ProNick from '@/components/profile/ProNick';
 import { Button } from '@/components/ui/form';
 import { useAuth } from '@/context/AuthContext';
 import { L } from '@/constants/lustre';
@@ -20,6 +21,9 @@ const MENU: MenuEntry[] = [
   { label: 'Редактировать профиль', path: '/profile/edit' },
   { label: 'Достижения', path: '/profile/badges' },
   { label: 'Активность', path: '/activity' },
+  { label: 'Вишлист', path: '/wishlist' },
+  { label: 'Топы игроков', path: '/tops' },
+  { label: 'Облачные сохранения', path: '/cloud-saves' },
   { label: 'Инвентарь', path: '/inventory' },
   { label: 'Внешность', path: '/shop/appearance' },
   { label: 'Косметика', path: '/shop/cosmetics' },
@@ -53,7 +57,12 @@ export default function ProfileScreen() {
               <Text style={styles.avatarText}>{(user.username || '?')[0]?.toUpperCase()}</Text>
             </View>
           )}
-          <Text style={styles.name}>{user.profile?.display_name || user.username}</Text>
+          <ProNick
+            name={user.profile?.display_name || user.username}
+            isPro={user.profile?.is_pro}
+            nickStyle={user.profile?.nick_style}
+            style={styles.name}
+          />
           <Text style={styles.username}>@{user.username}</Text>
           <Pressable onPress={() => open(`/profile/${user.username}`)} hitSlop={8} style={styles.profileLink}>
             <Text style={styles.profileLinkText}>Открыть профиль</Text>

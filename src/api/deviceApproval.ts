@@ -11,20 +11,6 @@ export async function getDeviceApprovalStatus(): Promise<DeviceApprovalStatus> {
   return res.data as DeviceApprovalStatus;
 }
 
-/** Запросить код привязки номера. */
-export async function requestPhoneCode(phone: string): Promise<{ message?: string }> {
-  const res = await api.post('/auth/phone/request', { phone });
-  return res.data;
-}
-
-export async function verifyPhoneCode(code: string): Promise<void> {
-  await api.post('/auth/phone/verify', { code });
-}
-
-export async function enableDeviceApproval(): Promise<void> {
-  await api.post('/auth/device-approval/enable');
-}
-
 export async function disableDeviceApproval(): Promise<void> {
   await api.post('/auth/device-approval/disable');
 }

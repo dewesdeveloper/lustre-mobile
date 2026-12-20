@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -28,6 +27,7 @@ import {
   type CommunityPostComment,
 } from '@/api/community';
 import { PostCard } from '@/components/community/PostCard';
+import AvatarFrame from '@/components/profile/AvatarFrame';
 import { authorName, avatarUri, formatDateTime, initials, isPro } from '@/components/community/helpers';
 import { useAuth } from '@/context/AuthContext';
 import { apiError } from '@/utils/apiError';
@@ -202,13 +202,14 @@ export default function CommunityPostScreen() {
               const canDelete = isCommunityOwner || isModerator || user?.id === comment.author_id;
               return (
                 <View key={comment.ID} style={styles.comment}>
-                  {avatar ? (
-                    <Image source={{ uri: avatar }} style={styles.commentAvatar} />
-                  ) : (
-                    <View style={[styles.commentAvatar, styles.avatarFallback]}>
-                      <Text style={styles.avatarFallbackText}>{initials(name)}</Text>
-                    </View>
-                  )}
+                  <AvatarFrame
+                    avatarUrl={avatar || undefined}
+                    frameId={comment.author?.profile?.frame_id}
+                    frameUrl={comment.author?.profile?.avatar_frame_url}
+                    isPro={isPro(comment.author)}
+                    size={36}
+                    fallback={initials(name)}
+                  />
                   <View style={styles.commentBody}>
                     <View style={styles.commentHead}>
                       <View style={styles.commentNameRow}>
@@ -238,13 +239,14 @@ export default function CommunityPostScreen() {
         </ScrollView>
 
         <View style={styles.composer}>
-          {meAvatar ? (
-            <Image source={{ uri: meAvatar }} style={styles.commentAvatar} />
-          ) : (
-            <View style={[styles.commentAvatar, styles.avatarFallback]}>
-              <Text style={styles.avatarFallbackText}>{initials(user?.username || '?')}</Text>
-            </View>
-          )}
+          <AvatarFrame
+            avatarUrl={meAvatar || undefined}
+            frameId={user?.profile?.frame_id}
+            frameUrl={user?.profile?.avatar_frame_url}
+            isPro={!!user?.profile?.is_pro}
+            size={36}
+            fallback={initials(user?.username || '?')}
+          />
           <View style={styles.composerBody}>
             <TextInput
               value={draft}
@@ -341,9 +343,6 @@ const styles = themedStyles(() => ({
   emptyText: { color: 'rgba(244,244,246,0.45)', fontSize: 13, fontFamily: 'JetBrainsMono_400Regular' },
 
   comment: { flexDirection: 'row', gap: 10 },
-  commentAvatar: { width: 36, height: 36, borderRadius: 0 },
-  avatarFallback: { backgroundColor: L.cardAlt, alignItems: 'center', justifyContent: 'center' },
-  avatarFallbackText: { color: L.text, fontSize: 14, fontFamily: 'Tiny5', },
   commentBody: {
     flex: 1,
     minWidth: 0,

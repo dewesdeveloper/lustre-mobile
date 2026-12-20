@@ -1,6 +1,6 @@
 import { themedStyles } from '@/theme/themedStyles';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View, Linking } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 
 import api from '@/api/client';
@@ -9,10 +9,10 @@ import { Button, ErrorText, Input, Label, Screen } from '@/components/ui/form';
 import SocialLogin from '@/components/auth/SocialLogin';
 import { useAuth } from '@/context/AuthContext';
 import { L } from '@/constants/lustre';
+import { errorText } from '@/utils/apiError';
 
 function errMsg(e: unknown): string {
-  const err = e as { response?: { data?: { error?: string } }; message?: string };
-  return err?.response?.data?.error || err?.message || 'Не удалось войти';
+  return errorText(e, 'Не удалось войти');
 }
 
 export default function LoginScreen() {
@@ -62,6 +62,10 @@ export default function LoginScreen() {
     }
   };
 
+  // восстановление пароля — экраном в приложении, а не на сайте
+  const openReset = () =>
+    router.push({ pathname: '/reset-password', params: identity.includes('@') ? { email: identity.trim() } : {} });
+
   return (
     <Screen>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
@@ -89,6 +93,10 @@ export default function LoginScreen() {
 
         <Button title="Войти" onPress={submit} loading={loading} />
 
+        <Text style={styles.forgot} onPress={openReset}>
+          Забыли пароль?
+        </Text>
+
         <SocialLogin
           consent={terms && privacy}
           onNeedConsent={() => setError('Чтобы войти через сервис, отметьте согласие с соглашением и политикой конфиденциальности')}
@@ -97,7 +105,7 @@ export default function LoginScreen() {
         {/* Вход через Google отключён (17.11.2026): пароль задают через восстановление на сайте */}
         <Text style={styles.googleHint}>
           Входили через Google? Этот способ входа отключён. Задайте пароль по почте Gmail на странице{' '}
-          <Text style={styles.footerLink} onPress={() => Linking.openURL('https://lustrehub.pro/reset-password')}>
+          <Text style={styles.footerLink} onPress={openReset}>
             восстановления пароля
           </Text>
           {' '}— аккаунт и прогресс сохранены.
@@ -146,6 +154,7 @@ const styles = themedStyles(() => ({
   checkboxOn: { backgroundColor: L.accent, borderColor: L.accent },
   checkboxText: { color: L.muted, fontSize: 12, fontFamily: 'JetBrainsMono_400Regular', flex: 1 },
   googleHint: { color: L.muted, fontSize: 12, lineHeight: 18, marginTop: 18, fontFamily: 'JetBrainsMono_400Regular', textAlign: 'center' },
+  forgot: { color: L.accent, fontSize: 13, fontFamily: 'JetBrainsMono_700Bold', textAlign: 'center', marginTop: 14 },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
   footerText: { color: L.muted, fontSize: 13, fontFamily: 'JetBrainsMono_400Regular' },
   footerLink: { color: L.accent, fontSize: 13, fontFamily: 'JetBrainsMono_700Bold', },

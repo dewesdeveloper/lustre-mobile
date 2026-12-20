@@ -81,13 +81,15 @@ export default function DownloadsScreen() {
         ) : null}
       </View>
 
-      <View style={styles.notice}>
+      <Pressable
+        onPress={() => router.push('/pc-downloads' as Href)}
+        style={({ pressed }) => [styles.notice, pressed && styles.pressed]}>
         <MonitorDown size={16} color={L.violet} />
         <Text style={styles.noticeText}>
-          Загрузка и установка игр выполняются в десктоп-клиенте Lustre на компьютере. Здесь доступен список ваших
-          игр.
+          Загрузка и установка игр выполняются в десктоп-клиенте Lustre на компьютере.{' '}
+          <Text style={{ color: L.accent }}>Загрузки на ПК →</Text> прогресс и подтверждение установки с телефона.
         </Text>
-      </View>
+      </Pressable>
 
       {loading || error ? (
         <DataState loading={loading} error={error} onRetry={load} />

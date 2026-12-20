@@ -1,26 +1,21 @@
 import { themedStyles } from '@/theme/themedStyles';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
-import { ArrowLeft, ShieldCheck, ShieldOff, Phone, QrCode } from 'lucide-react-native';
+import { ArrowLeft, ShieldCheck, ShieldOff, Send, QrCode } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 
 import { totpDisable, totpEnable, totpSetup, totpStatus } from '@/api/totp';
-import {
-  disableDeviceApproval,
-  enableDeviceApproval,
-  getDeviceApprovalStatus,
-  requestPhoneCode,
-  verifyPhoneCode,
-} from '@/api/deviceApproval';
+import { disableDeviceApproval, getDeviceApprovalStatus } from '@/api/deviceApproval';
+import api from '@/api/client';
 import { Button, ErrorText, Input, Label } from '@/components/ui/form';
 import { L } from '@/constants/lustre';
+import { errorText } from '@/utils/apiError';
 
 function errMsg(e: unknown): string {
-  const err = e as { response?: { data?: { error?: string } }; message?: string };
-  return err?.response?.data?.error || err?.message || 'Ошибка';
+  return errorText(e, 'Ошибка');
 }
 
 type Stage = 'idle' | 'setup' | 'done';
@@ -41,31 +36,26 @@ export default function SecurityScreen() {
 
   // Подтверждение входа (device approval)
   const [daEnabled, setDaEnabled] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [phoneVerified, setPhoneVerified] = useState(false);
-  const [phoneInput, setPhoneInput] = useState('');
-  const [phoneCode, setPhoneCode] = useState('');
+  const [linked, setLinked] = useState<boolean | null>(null);
   const [daError, setDaError] = useState('');
-  const [daInfo, setDaInfo] = useState('');
+
   const [daBusy, setDaBusy] = useState(false);
 
   const loadStatus = async () => {
-    try {
-      const [totp, da] = await Promise.all([totpStatus(), getDeviceApprovalStatus()]);
-      setEnabled(totp);
-      setDaEnabled(da.enabled);
-      setPhone(da.phone || '');
-      setPhoneVerified(da.phone_verified);
-    } catch {
-      // ignore
-    }
+    setDaError('');
+    await Promise.all([
+      totpStatus().then(setEnabled),
+      getDeviceApprovalStatus().then(s => setDaEnabled(s.enabled)),
+      api.get('/telegram-bot/').then(({ data }) => setLinked(Boolean(data.linked))),
+    ]).catch(e => setDaError(errMsg(e)));
   };
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      void loadStatus().finally(() => setLoading(false));
-    }, 0);
-    return () => clearTimeout(t);
+    void loadStatus().finally(() => setLoading(false));
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void loadStatus();
+    });
+    return () => sub.remove();
   }, []);
 
   const startSetup = async () => {
@@ -116,51 +106,15 @@ export default function SecurityScreen() {
     }
   };
 
-  const sendPhoneCode = async () => {
-    if (!phoneInput.trim()) {
-      setDaError('Введите номер телефона');
-      return;
-    }
-    setDaBusy(true);
-    setDaError('');
-    setDaInfo('');
-    try {
-      await requestPhoneCode(phoneInput.trim());
-      setDaInfo('Код отправлен на номер');
-    } catch (e) {
-      setDaError(errMsg(e));
-    } finally {
-      setDaBusy(false);
-    }
-  };
-
-  const confirmPhone = async () => {
+  const openBot = async () => {
     setDaBusy(true);
     setDaError('');
     try {
-      await verifyPhoneCode(phoneCode.trim());
-      setPhoneVerified(true);
-      setDaInfo('Номер подтверждён');
-      await loadStatus();
-    } catch (e) {
-      setDaError(errMsg(e));
-    } finally {
-      setDaBusy(false);
-    }
-  };
-
-  const toggleDa = async () => {
-    setDaBusy(true);
-    setDaError('');
-    try {
-      if (daEnabled) await disableDeviceApproval();
-      else await enableDeviceApproval();
-      setDaEnabled(!daEnabled);
-    } catch (e) {
-      setDaError(errMsg(e));
-    } finally {
-      setDaBusy(false);
-    }
+      const url = linked ? 'https://t.me/LustreHUB_bot' : (await api.post('/telegram-bot/link')).data.url;
+      if (typeof url !== 'string' || !/^https:\/\/t\.me\/LustreHUB_bot(?:\?start=[a-z0-9_-]+)?$/i.test(url)) throw new Error('Проверьте адрес бота');
+      await Linking.openURL(url);
+    } catch (e) { setDaError(errMsg(e)); }
+    finally { setDaBusy(false); }
   };
 
   return (
@@ -176,65 +130,22 @@ export default function SecurityScreen() {
         <ActivityIndicator color={L.accent} style={styles.loader} />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
-          {/* ===== Подтверждение входа (телефон) ===== */}
           <View style={styles.card}>
-            <SectionHead
-              title="Подтверждение входа"
-              on={daEnabled}
-              icon={daEnabled ? <ShieldCheck size={16} color={L.success} /> : <ShieldOff size={16} color={L.muted} />}
-            />
-            <Text style={styles.paragraph}>
-              При входе на компьютере появится QR-код. Отсканируйте его этим приложением, чтобы войти.
-              Также приходит push-уведомление с запросом.
-            </Text>
-
-            <Label>Номер телефона</Label>
-            <View style={styles.phoneRow}>
-              <Phone size={16} color={L.muted} style={{ marginRight: 8 }} />
-              <Input
-                value={phoneInput}
-                onChangeText={setPhoneInput}
-                keyboardType="phone-pad"
-                placeholder={phone || '+7 999 000-00-00'}
-                editable={!phoneVerified}
-                style={{ flex: 1 }}
-              />
-            </View>
-
-            {phoneVerified ? (
-              <View style={styles.okBox}>
-                <Text style={styles.ok}>Номер подтверждён: {phone}</Text>
-              </View>
-            ) : (
-              <>
-                <Button title="Отправить код на номер" onPress={sendPhoneCode} loading={daBusy} variant="ghost" />
-                {phoneInput.trim() ? (
-                  <>
-                    <Label>Код из SMS</Label>
-                    <Input value={phoneCode} onChangeText={setPhoneCode} keyboardType="number-pad" maxLength={6} placeholder="000000" style={styles.codeInput} />
-                    <Button title="Подтвердить номер" onPress={confirmPhone} loading={daBusy} />
-                  </>
-                ) : null}
-              </>
-            )}
-
-            {phoneVerified && (
-              <Button
-                title={daEnabled ? 'Отключить подтверждение входа' : 'Включить подтверждение входа'}
-                onPress={toggleDa}
-                loading={daBusy}
-                variant={daEnabled ? 'ghost' : 'primary'}
-              />
-            )}
-
-            <Pressable style={styles.scanRow} onPress={() => router.push('/scan' as Href)}>
-              <QrCode size={15} color={L.accent} />
-              <Text style={styles.scanText}>Сканировать QR для подтверждения входа</Text>
-            </Pressable>
-
-            {daInfo ? <Text style={styles.info}>{daInfo}</Text> : null}
+            <View style={styles.headRow}><Send size={18} color={L.accent} /><Text style={styles.headTitle}>Telegram</Text></View>
+            <Text style={styles.paragraph}>{linked ? 'Бот привязан. Проверьте статус защиты в разделе «Безопасность».' : 'Подключите бота Lustre и нажмите «Запустить». Номер телефона и SMS не нужны.'}</Text>
+            <Text style={styles.paragraph}>Отправьте /security, выберите «Включить подтверждения» и следуйте инструкции в письме. После включения войдите заново.</Text>
+            <Button title={linked === null ? 'Проверить подключение' : linked ? 'Открыть бота' : 'Подключить Telegram'} onPress={linked === null ? loadStatus : openBot} loading={daBusy} />
             <ErrorText>{daError}</ErrorText>
           </View>
+          {daEnabled && <View style={styles.card}>
+            <Text style={styles.paragraph}>Подтверждение с устройства уже включено. Для перехода на Telegram сначала привяжите бота.</Text>
+            <Pressable style={styles.scanRow} onPress={() => router.push('/scan' as Href)}>
+              <QrCode size={15} color={L.accent} /><Text style={styles.scanText}>Сканировать QR для подтверждения входа</Text>
+            </Pressable>
+            {linked && <Button title="Отключить подтверждение с устройства" variant="ghost" onPress={async () => {
+              try { await disableDeviceApproval(); await loadStatus(); } catch(e) { setDaError(errMsg(e)); }
+            }} />}
+          </View>}
 
           {/* ===== TOTP ===== */}
           <View style={styles.card}>

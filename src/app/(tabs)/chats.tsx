@@ -3,9 +3,10 @@ import { useCallback, useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { Phone, Plus, Users } from 'lucide-react-native';
+import { Hash, Phone, Plus, Users } from 'lucide-react-native';
 
 import { getConversations, wsDeleteConversation, type ChatConversation } from '@/api/chat';
+import { getCommunitiesUnread } from '@/api/community';
 import { deleteGroup, getGroups, hideGroup, type GroupSummary } from '@/api/groups';
 import { useGroupActiveCalls } from '@/api/groupCallPresence';
 import { getPresence, usePresenceVersion } from '@/api/presence';
@@ -30,6 +31,8 @@ export default function ChatsScreen() {
   const [error, setError] = useState('');
   // Удаление чата (долгое нажатие по строке)
   const [deletingRow, setDeletingRow] = useState<Row | null>(null);
+  // Непрочитанное в каналах сообществ — бейдж на кнопке быстрого доступа
+  const [commUnread, setCommUnread] = useState({ unread: 0, mentions: 0 });
   // Перерисовка при изменении присутствия (данные берём из общего стора)
   usePresenceVersion();
 
@@ -42,6 +45,12 @@ export default function ChatsScreen() {
       })
       .catch((e) => setError(apiError(e, 'Не удалось загрузить чаты')))
       .finally(() => setLoading(false));
+    getCommunitiesUnread()
+      .then((list) => setCommUnread(list.reduce(
+        (a, x) => ({ unread: a.unread + (x.unread || 0), mentions: a.mentions + (x.mentions || 0) }),
+        { unread: 0, mentions: 0 },
+      )))
+      .catch(() => {});
   }, []);
 
   useFocusEffect(load);
@@ -101,10 +110,28 @@ export default function ChatsScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.headerText}>Чаты — {rows.length}</Text>
-        <Pressable onPress={() => router.push('/group-create' as Href)} style={styles.newGroupBtn}>
-          <Plus size={13} color={L.accent} />
-          <Text style={styles.newGroupText}>Группа</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => router.push('/community' as Href)}
+            style={styles.newGroupBtn}
+            accessibilityLabel="Сообщества">
+            <Hash size={13} color={L.accent} />
+            <Text style={styles.newGroupText}>Сообщества</Text>
+            {commUnread.mentions > 0 || commUnread.unread > 0 ? (
+              <View style={[styles.commBadge, commUnread.mentions > 0 && styles.commBadgeMention]}>
+                <Text style={styles.commBadgeText}>
+                  {commUnread.mentions > 0
+                    ? `@${commUnread.mentions > 99 ? '99+' : commUnread.mentions}`
+                    : commUnread.unread > 99 ? '99+' : commUnread.unread}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable onPress={() => router.push('/group-create' as Href)} style={styles.newGroupBtn}>
+            <Plus size={13} color={L.accent} />
+            <Text style={styles.newGroupText}>Группа</Text>
+          </Pressable>
+        </View>
       </View>
 
       {loading || error ? (
@@ -264,6 +291,13 @@ const styles = themedStyles(() => ({
     paddingVertical: 7,
   },
   newGroupText: { color: L.text, fontSize: 11, fontFamily: 'JetBrainsMono_700Bold', },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  commBadge: {
+    minWidth: 18, paddingHorizontal: 4, height: 16, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: L.accent,
+  },
+  commBadgeMention: { backgroundColor: L.danger },
+  commBadgeText: { color: '#fff', fontSize: 9, fontFamily: 'JetBrainsMono_700Bold' },
   headerText: {
     color: 'rgba(226,226,226,0.6)',
     fontSize: 10, fontFamily: 'Tiny5',

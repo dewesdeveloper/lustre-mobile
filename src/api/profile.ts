@@ -53,6 +53,11 @@ export async function updateProfile(form: EditProfileForm): Promise<unknown> {
   return res.data;
 }
 
+/** Стиль ника Lustre Pro (PUT /user/update только с nick_style; остальные поля не трогаются). */
+export async function updateNickStyle(nickStyle: string): Promise<void> {
+  await api.put('/user/update', { nick_style: nickStyle });
+}
+
 export type UploadFolder = 'avatars' | 'backgrounds' | 'frames';
 
 export interface PickedImage {

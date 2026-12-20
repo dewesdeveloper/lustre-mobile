@@ -18,6 +18,7 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 
 import { answerAdultOffer, useAdultConsent } from '@/api/adultConsent';
 import api from '@/api/client';
+import { getCached, setStored } from '@/api/storage';
 import DataState from '@/components/ui/DataState';
 import { apiError } from '@/utils/apiError';
 import { L } from '@/constants/lustre';
@@ -37,6 +38,18 @@ type Game = {
   is_adult?: boolean;
   tags?: GameTag[];
   languages?: GameLang[];
+};
+
+/** Раздел каталога, как в лаунчере: все игры / обычные / NSFW. Выбор запоминается. */
+type GameKind = '' | 'regular' | 'adult';
+const KIND_TABS: { id: GameKind; label: string }[] = [
+  { id: '', label: 'Все игры' },
+  { id: 'regular', label: 'Обычные' },
+  { id: 'adult', label: 'NSFW 18+' },
+];
+const readSavedKind = (): GameKind => {
+  const k = getCached('catalogKind');
+  return k === 'regular' || k === 'adult' ? k : '';
 };
 
 type SortKey = 'title-asc' | 'title-desc' | 'date-new' | 'date-old' | 'added-new' | 'added-old';
@@ -81,6 +94,24 @@ export default function StoreScreen() {
   const [sortBy, setSortBy] = useState<SortKey>('added-new');
   const [hideAdult, setHideAdult] = useState(false);
   const adultConsent = useAdultConsent();
+  const [kindState, setKindState] = useState<GameKind>(readSavedKind);
+  // без подтверждения 18+ раздел NSFW недоступен — показываем все игры (без 18+)
+  const kind: GameKind = kindState === 'adult' && !adultConsent ? '' : kindState;
+  const setKind = (k: GameKind) => {
+    setKindState(k);
+    void setStored('catalogKind', k);
+  };
+  const askAdult = (then?: () => void) =>
+    Alert.alert('Показывать игры 18+?', 'Подтвердите, что вам есть 18 лет.', [
+      { text: 'Отмена', style: 'cancel' },
+      {
+        text: 'Мне есть 18',
+        onPress: () => {
+          answerAdultOffer(true);
+          then?.();
+        },
+      },
+    ]);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagSearch, setTagSearch] = useState('');
@@ -119,7 +150,8 @@ export default function StoreScreen() {
         if (selectedRating) params.age = selectedRating;
         if (selectedTags.length) params.tags = selectedTags.join(',');
         if (selectedLang) params.lang = selectedLang;
-        if (hideAdult || !adultConsent) params.adult = '0';
+        if (kind === 'adult' && adultConsent) params.adult = '1';
+        else if (kind === 'regular' || hideAdult || !adultConsent) params.adult = '0';
 
         const res = await api.get('/games/', { params });
         const chunk = Array.isArray(res.data) ? (res.data as Game[]) : [];
@@ -139,7 +171,7 @@ export default function StoreScreen() {
         }
       }
     },
-    [sortBy, debouncedQ, selectedRating, selectedTags, selectedLang, hideAdult, adultConsent],
+    [sortBy, debouncedQ, selectedRating, selectedTags, selectedLang, hideAdult, adultConsent, kind],
   );
 
   // Список тегов — один раз при монтировании
@@ -211,6 +243,21 @@ export default function StoreScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Магазин</Text>
 
+        {/* Разделы каталога: все / обычные / NSFW */}
+        <View style={styles.kindRow}>
+          {KIND_TABS.map((t) => {
+            const active = kind === t.id;
+            return (
+              <Pressable
+                key={t.id || 'all'}
+                onPress={() => (t.id === 'adult' && !adultConsent ? askAdult(() => setKind('adult')) : setKind(t.id))}
+                style={({ pressed }) => [styles.kindTab, active && styles.kindTabActive, pressed && styles.pressed]}>
+                <Text style={[styles.kindText, active && styles.kindTextActive]} numberOfLines={1}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {/* Быстрый переход по разделам витрины */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {QUICK_NAV.map((nav) => (
@@ -252,12 +299,7 @@ export default function StoreScreen() {
           <View style={styles.adultRow}>
             <Text style={styles.adultRowText} numberOfLines={2}>Игры 18+ скрыты</Text>
             <Pressable
-              onPress={() =>
-                Alert.alert('Показывать игры 18+?', 'Подтвердите, что вам есть 18 лет.', [
-                  { text: 'Отмена', style: 'cancel' },
-                  { text: 'Мне есть 18', onPress: () => answerAdultOffer(true) },
-                ])
-              }
+              onPress={() => askAdult()}
               hitSlop={8}>
               <Text style={styles.adultRowAction}>Показать</Text>
             </Pressable>
@@ -482,6 +524,11 @@ const styles = themedStyles(() => ({
   filterBtnTextActive: { color: '#fff' },
 
   chipRow: { gap: 8, paddingVertical: 12 },
+  kindRow: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  kindTab: { flex: 1, borderBottomWidth: 2, borderBottomColor: L.border, paddingVertical: 8, alignItems: 'center' },
+  kindTabActive: { borderBottomColor: L.accent },
+  kindText: { color: L.muted, fontSize: 12, fontFamily: 'JetBrainsMono_700Bold', textTransform: 'uppercase', letterSpacing: 1 },
+  kindTextActive: { color: L.text },
   chip: { borderWidth: 1, borderColor: L.border, borderRadius: 0, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: L.card },
   chipActive: { borderColor: L.accent, backgroundColor: 'rgba(255,0,110,0.16)' },
   chipAdult: { borderColor: 'rgba(255,0,60,0.45)' },

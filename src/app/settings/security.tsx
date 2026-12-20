@@ -302,8 +302,8 @@ export default function SecuritySettingsScreen() {
         {/* ===== 2FA (TOTP) ===== */}
         <Section title="Двухфакторная защита">
           <Row
-            label="Приложение-аутентификатор (TOTP)"
-            hint={totpOn ? 'Включено' : 'Выключено'}
+            label="Telegram и аутентификатор"
+            hint={totpOn ? 'TOTP включён' : 'Настроить защиту'}
             icon={
               totpOn ? (
                 <ShieldCheck size={18} color={L.success} />

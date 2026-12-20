@@ -24,6 +24,7 @@ import { getActivityFeed, type ActivityItem, type ActivityKind } from '@/api/act
 import { getNews, type NewsItem } from '@/api/news';
 import { useAuth } from '@/context/AuthContext';
 import { L } from '@/constants/lustre';
+import { formatPlaytime } from '@/utils/playtime';
 
 interface LibraryEntry {
   id: number;
@@ -63,7 +64,7 @@ function plural(n: number, one: string, few: string, many: string): string {
   return many;
 }
 
-const hours = (ms?: number) => (ms && ms >= 3600000 ? `${nf.format(Math.floor(ms / 3600000))} ч` : '—');
+const hours = (ms?: number) => formatPlaytime(ms);
 
 function relTime(iso?: string): string {
   if (!iso) return 'недавно';

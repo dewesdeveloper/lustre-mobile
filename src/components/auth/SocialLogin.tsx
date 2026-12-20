@@ -30,6 +30,8 @@ const REASON: Record<string, string> = {
   steam: 'Steam не подтвердил вход.',
   telegram: 'Telegram отклонил вход.',
   expired: 'Время входа истекло. Попробуйте ещё раз.',
+  account_banned: 'Аккаунт заблокирован. Войдите по логину и паролю, чтобы узнать причину и срок.',
+  ip_banned: 'Вход с вашего IP-адреса заблокирован.',
 };
 
 type Result = {

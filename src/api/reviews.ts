@@ -3,6 +3,8 @@ import api from './client';
 export interface ReviewAuthorProfile {
   display_name?: string;
   avatar_url?: string;
+  avatar_frame_url?: string;
+  frame_id?: string;
   is_pro?: boolean;
 }
 

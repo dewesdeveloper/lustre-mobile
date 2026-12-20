@@ -15,9 +15,11 @@ interface Props {
   onOpen: () => void;
   onInvite?: () => void;
   onDelete?: () => void;
+  /** Непрочитанное в каналах сообщества */
+  unread?: { unread: number; mentions: number };
 }
 
-export default function CommunityCard({ community, canManage, canDelete = canManage, onOpen, onInvite, onDelete }: Props) {
+export default function CommunityCard({ community, canManage, canDelete = canManage, onOpen, onInvite, onDelete, unread }: Props) {
   const cover = community.cover_url || community.game?.header_image || community.game?.banner_url || '';
   const name = authorName(community.creator);
   const avatar = avatarUri(community.creator);
@@ -76,6 +78,13 @@ export default function CommunityCard({ community, canManage, canDelete = canMan
           ) : community.is_private ? (
             <Text style={[styles.badge, styles.badgeMember]}>Участник</Text>
           ) : null}
+          {unread && (unread.mentions > 0 || unread.unread > 0) ? (
+            <Text
+              style={[styles.unread, unread.mentions > 0 && styles.unreadMention]}
+              accessibilityLabel={unread.mentions > 0 ? `Упоминаний: ${unread.mentions}` : `Непрочитанных: ${unread.unread}`}>
+              {unread.mentions > 0 ? `@${Math.min(unread.mentions, 99)}` : Math.min(unread.unread, 99)}
+            </Text>
+          ) : null}
           <View style={styles.members}>
             <Users size={14} color={L.muted} />
             <Text style={styles.membersText}>{community.members_count}</Text>
@@ -104,6 +113,8 @@ export default function CommunityCard({ community, canManage, canDelete = canMan
 }
 
 const styles = themedStyles(() => ({
+  unread: { minWidth: 22, paddingHorizontal: 6, paddingVertical: 2, textAlign: 'center', color: '#fff', fontSize: 10, fontFamily: 'JetBrainsMono_700Bold', backgroundColor: L.violet, overflow: 'hidden' },
+  unreadMention: { backgroundColor: L.accent },
   card: {
     backgroundColor: L.card,
     borderRadius: 0,

@@ -36,6 +36,11 @@ export function newsCatMeta(category?: string): CategoryMeta {
   return NEWS_CAT_META[category || ''] || NEWS_CAT_META.general;
 }
 
+/** «Новое» — опубликовано меньше двух суток назад (как в лаунчере) */
+export function isFreshNews(iso?: string): boolean {
+  return !!iso && Date.now() - new Date(iso).getTime() < 2 * 24 * 3600 * 1000;
+}
+
 export function fmtNewsDate(d?: string): string {
   if (!d) return '';
   try {

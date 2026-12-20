@@ -17,8 +17,12 @@ import api from '@/api/client';
 import { getOrCreateConversation } from '@/api/chat';
 import { sendFriendRequest } from '@/api/friends';
 import { getPresence, usePresenceVersion } from '@/api/presence';
+import AvatarFrame from '@/components/profile/AvatarFrame';
+import ProNick from '@/components/profile/ProNick';
+import { ProShowcaseBlock, ProfileSummaryBlocks } from '@/components/profile/ProfileSummaryBlocks';
 import WallComments from '@/components/profile/WallComments';
 import { L } from '@/constants/lustre';
+import { formatPlaytime } from '@/utils/playtime';
 import { useAuth } from '@/context/AuthContext';
 import { canModerate } from '@/utils/roles';
 
@@ -30,10 +34,12 @@ interface ProfileData {
   tag_color?: string;
   avatar_url?: string;
   avatar_frame_url?: string;
+  frame_id?: string;
   banner_url?: string;
   level?: number;
   xp?: number;
   is_pro?: boolean;
+  nick_style?: string;
 }
 
 interface ViewedUser {
@@ -59,7 +65,7 @@ interface ViewedUser {
 
 const nf = new Intl.NumberFormat('ru-RU');
 
-const fmtHours = (ms?: number) => (ms && ms >= 3600000 ? `${nf.format(Math.floor(ms / 3600000))} ч` : '—');
+const fmtHours = (ms?: number) => formatPlaytime(ms);
 
 const fmtDate = (iso?: string) => {
   if (!iso) return '—';
@@ -211,18 +217,25 @@ export default function UserProfileScreen() {
         {/* Аватар + имя */}
         <View style={styles.headRow}>
           <View style={styles.avatarWrap}>
-            {profile.avatar_frame_url || profile.avatar_url ? (
-              <Image source={{ uri: profile.avatar_frame_url || profile.avatar_url }} style={styles.avatar} />
-            ) : (
-              <View style={[styles.avatar, styles.avatarFallback]}>
-                <Text style={styles.avatarText}>{(data.username || '?')[0]?.toUpperCase()}</Text>
-              </View>
-            )}
+            <AvatarFrame
+              avatarUrl={profile.avatar_url}
+              frameId={profile.frame_id}
+              frameUrl={profile.avatar_frame_url}
+              isPro={profile.is_pro}
+              size={92}
+              fallback={data.username}
+            />
             <View style={[styles.dot, online ? styles.dotOnline : styles.dotOffline]} />
           </View>
           <View style={styles.headInfo}>
             <View style={styles.nameRow}>
-              <Text style={styles.name} numberOfLines={1}>{displayName}</Text>
+              <ProNick
+                name={displayName}
+                isPro={profile.is_pro}
+                nickStyle={profile.nick_style}
+                style={styles.name}
+                numberOfLines={1}
+              />
               {profile.is_pro ? <Text style={styles.proChip}>PRO</Text> : null}
               {data.role === 'admin' ? <Text style={styles.adminChip}>ADMIN</Text> : null}
             </View>
@@ -305,6 +318,10 @@ export default function UserProfileScreen() {
           </View>
         )}
 
+        {/* Сводка: сейчас играет, топ недели, карта активности, ДНК — как в лаунчере */}
+        <ProfileSummaryBlocks username={data.username} />
+        <ProShowcaseBlock username={data.username} isPro={profile.is_pro} />
+
         {/* Стена профиля */}
         <WallComments profileId={data.id} canDelete={isOwn || canModerate(currentUser?.role)} />
       </ScrollView>
@@ -350,10 +367,7 @@ const styles = themedStyles(() => ({
 
   headRow: { flexDirection: 'row', gap: 14, paddingHorizontal: 20, marginTop: -34 },
   avatarWrap: { width: 92, height: 92 },
-  avatar: { width: 92, height: 92, borderRadius: 0, borderWidth: 3, borderColor: L.accent, backgroundColor: L.card },
-  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: L.text, fontSize: 34, fontFamily: 'Tiny5', },
-  dot: { position: 'absolute', right: 2, bottom: 2, width: 16, height: 16, borderRadius: 0, borderWidth: 3, borderColor: L.bg },
+  dot: { position: 'absolute', left: 2, bottom: 2, width: 16, height: 16, borderRadius: 0, borderWidth: 3, borderColor: L.bg },
   dotOnline: { backgroundColor: L.success },
   dotOffline: { backgroundColor: L.muted },
   headInfo: { flex: 1, minWidth: 0, gap: 4, paddingTop: 40 },

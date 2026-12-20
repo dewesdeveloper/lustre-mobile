@@ -17,6 +17,7 @@ import { ChevronLeft, Image as ImageIcon, MessageSquare, Plus, Search, Wrench, X
 import {
   deleteCommunity,
   getCommunities,
+  getCommunitiesUnread,
   getCommunityInvite,
   getCommunityStats,
   type Community,
@@ -55,9 +56,14 @@ export default function CommunityListScreen() {
 
   const [invite, setInvite] = useState<{ name: string; code: string } | null>(null);
 
+  const [unread, setUnread] = useState<Record<number, { unread: number; mentions: number }>>({});
+
   const load = useCallback(() => {
     setError('');
     setLoading(true);
+    getCommunitiesUnread()
+      .then((list) => setUnread(Object.fromEntries(list.map((u) => [u.community_id, u]))))
+      .catch(() => {});
     Promise.all([getCommunities(), getCommunityStats().catch(() => null)])
       .then(([list, s]) => {
         setCommunities(list);
@@ -290,6 +296,7 @@ export default function CommunityListScreen() {
             onOpen={() => router.push(`/community/${item.ID}` as Href)}
             onInvite={() => void openInvite(item)}
             onDelete={() => confirmDelete(item)}
+            unread={unread[item.ID]}
           />
         )}
       />

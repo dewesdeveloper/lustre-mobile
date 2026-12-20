@@ -1,6 +1,6 @@
 import { themedStyles } from '@/theme/themedStyles';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { CornerDownRight, Heart, Send, Trash, X } from 'lucide-react-native';
 
 import {
@@ -12,6 +12,7 @@ import {
 } from '@/api/comments';
 import { useAuth } from '@/context/AuthContext';
 import { apiError } from '@/utils/apiError';
+import AvatarFrame from '@/components/profile/AvatarFrame';
 import { L } from '@/constants/lustre';
 
 type Props = {
@@ -129,13 +130,14 @@ export default function WallComments({ profileId, canDelete = false }: Props) {
     const avatarUrl = c.author?.profile?.avatar_url || '';
     return (
       <View key={c.id} style={[styles.comment, isReply && styles.commentReply]}>
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={[styles.commentAvatar, isReply && styles.commentAvatarSmall]} />
-        ) : (
-          <View style={[styles.commentAvatar, styles.commentAvatarFallback, isReply && styles.commentAvatarSmall]}>
-            <Text style={styles.commentAvatarText}>{(c.author?.username || '?')[0]?.toUpperCase()}</Text>
-          </View>
-        )}
+        <AvatarFrame
+          avatarUrl={avatarUrl || undefined}
+          frameId={c.author?.profile?.frame_id}
+          frameUrl={c.author?.profile?.avatar_frame_url}
+          isPro={!!c.author?.profile?.is_pro}
+          size={isReply ? 28 : 40}
+          fallback={c.author?.username}
+        />
         <View style={styles.commentBody}>
           <View style={styles.commentHead}>
             <View style={styles.commentNameRow}>
@@ -197,13 +199,14 @@ export default function WallComments({ profileId, canDelete = false }: Props) {
       </View>
 
       <View style={styles.composer}>
-        {meAvatar ? (
-          <Image source={{ uri: meAvatar }} style={styles.composerAvatar} />
-        ) : (
-          <View style={[styles.composerAvatar, styles.commentAvatarFallback]}>
-            <Text style={styles.commentAvatarText}>{(user?.username || '?')[0]?.toUpperCase()}</Text>
-          </View>
-        )}
+        <AvatarFrame
+          avatarUrl={meAvatar || undefined}
+          frameId={user?.profile?.frame_id}
+          frameUrl={user?.profile?.avatar_frame_url}
+          isPro={!!user?.profile?.is_pro}
+          size={40}
+          fallback={user?.username}
+        />
         <View style={styles.composerBody}>
           <TextInput
             value={text}
@@ -287,7 +290,6 @@ const styles = themedStyles(() => ({
   countText: { color: L.accent, fontSize: 12, fontFamily: 'JetBrainsMono_700Bold', },
 
   composer: { flexDirection: 'row', gap: 12, marginBottom: 16 },
-  composerAvatar: { width: 40, height: 40, borderRadius: 0, borderWidth: 1, borderColor: L.borderStrong },
   composerBody: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   composerInput: {
     flex: 1,
@@ -348,10 +350,6 @@ const styles = themedStyles(() => ({
 
   comment: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   commentReply: { marginLeft: 36, marginTop: 10, marginBottom: 0 },
-  commentAvatar: { width: 40, height: 40, borderRadius: 0, borderWidth: 1, borderColor: L.border },
-  commentAvatarSmall: { width: 28, height: 28, borderRadius: 0 },
-  commentAvatarFallback: { backgroundColor: L.cardAlt, alignItems: 'center', justifyContent: 'center' },
-  commentAvatarText: { color: L.text, fontSize: 14, fontFamily: 'Tiny5', },
   commentBody: {
     flex: 1,
     minWidth: 0,

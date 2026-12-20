@@ -82,6 +82,9 @@ export interface CommunityPost {
 export interface CommunityDetails {
   community: Community;
   is_member: boolean;
+  my_role?: 'owner' | 'moderator' | 'member' | '';
+  can_manage?: boolean;
+  is_banned?: boolean;
 }
 
 export interface CommunityStats {
@@ -264,4 +267,83 @@ export async function getWorkshopFeed(beforeId?: number): Promise<FeedWorkshopIt
 
 export async function deleteWorkshopItem(id: number): Promise<void> {
   await api.delete(`/community-workshop/${id}`);
+}
+
+// ---------------- Роли и модерация (как в лаунчере) ----------------
+
+export type CommunityRole = 'owner' | 'moderator' | 'member' | '';
+
+export interface CommunityMember {
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+  role: Exclude<CommunityRole, ''>;
+}
+
+export interface CommunityMembersPage {
+  members: CommunityMember[];
+  total: number;
+  my_role: CommunityRole;
+  can_manage: boolean;
+}
+
+export interface CommunityBanEntry {
+  community_id: number;
+  user_id: number;
+  reason: string;
+  created_at: string;
+  user?: { username?: string; profile?: { display_name?: string; avatar_url?: string } };
+  banned_by?: { username?: string; profile?: { display_name?: string } };
+}
+
+export async function getCommunityMembers(
+  id: number,
+  params: { q?: string; limit?: number; offset?: number } = {},
+): Promise<CommunityMembersPage> {
+  const res = await api.get(`/communities/${id}/members`, { params });
+  const d = (res.data ?? {}) as Partial<CommunityMembersPage>;
+  return {
+    members: Array.isArray(d.members) ? d.members : [],
+    total: d.total ?? 0,
+    my_role: d.my_role ?? '',
+    can_manage: !!d.can_manage,
+  };
+}
+
+export async function addCommunityModerator(id: number, userId: number): Promise<void> {
+  await api.put(`/communities/${id}/moderators/${userId}`);
+}
+
+export async function removeCommunityModerator(id: number, userId: number): Promise<void> {
+  await api.delete(`/communities/${id}/moderators/${userId}`);
+}
+
+export async function kickCommunityMember(id: number, userId: number): Promise<void> {
+  await api.post(`/communities/${id}/kick/${userId}`);
+}
+
+export async function banCommunityMember(id: number, userId: number, reason = ''): Promise<void> {
+  await api.post(`/communities/${id}/bans/${userId}`, { reason });
+}
+
+export async function unbanCommunityMember(id: number, userId: number): Promise<void> {
+  await api.delete(`/communities/${id}/bans/${userId}`);
+}
+
+export async function getCommunityBans(id: number): Promise<CommunityBanEntry[]> {
+  const res = await api.get(`/communities/${id}/bans`);
+  return Array.isArray(res.data) ? (res.data as CommunityBanEntry[]) : [];
+}
+
+/** Непрочитанное в каналах по сообществам пользователя */
+export interface CommunityUnread {
+  community_id: number;
+  unread: number;
+  mentions: number;
+}
+
+export async function getCommunitiesUnread(): Promise<CommunityUnread[]> {
+  const res = await api.get('/communities/unread');
+  return Array.isArray(res.data) ? (res.data as CommunityUnread[]) : [];
 }

@@ -7,10 +7,10 @@ import api from '@/api/client';
 import { Button, ErrorText, Input, Label, Screen } from '@/components/ui/form';
 import { useAuth } from '@/context/AuthContext';
 import { L } from '@/constants/lustre';
+import { errorText } from '@/utils/apiError';
 
 function errMsg(e: unknown): string {
-  const err = e as { response?: { data?: { error?: string } }; message?: string };
-  return err?.response?.data?.error || err?.message || 'Не удалось подтвердить код';
+  return errorText(e, 'Не удалось подтвердить код');
 }
 
 export default function VerifyScreen() {
@@ -87,7 +87,7 @@ export default function VerifyScreen() {
       </Text>
       <Text style={styles.hint}>
         {isTotp
-          ? 'Введите 6-значный код из приложения-аутентификатора'
+          ? (params.login_token?.startsWith('tg_') ? 'Введите 6-значный код из личного чата бота Lustre в Telegram' : 'Введите 6-значный код из приложения-аутентификатора')
           : isLogin
             ? 'Введите код из письма для входа в аккаунт'
             : `Мы отправили код на ${params.identity ?? 'вашу почту'}`}

@@ -1,9 +1,9 @@
 import { themedStyles } from '@/theme/themedStyles';
 import { Image, Pressable, Text, View } from 'react-native';
-import { Sparkles, Tag } from 'lucide-react-native';
+import { Sparkles, Tag, Zap } from 'lucide-react-native';
 
 import type { NewsItem } from '@/api/news';
-import { fmtNewsDate, newsCatMeta, newsExcerpt } from '@/components/news/newsMeta';
+import { fmtNewsDate, isFreshNews, newsCatMeta, newsExcerpt } from '@/components/news/newsMeta';
 import { L } from '@/constants/lustre';
 
 interface Props {
@@ -22,6 +22,7 @@ export default function NewsCard({ item, onPress }: Props) {
         <View style={[styles.chip, { backgroundColor: meta.bg, borderColor: meta.border }]}>
           <Text style={[styles.chipText, { color: meta.fg }]}>{meta.label}</Text>
         </View>
+        <NewsFlags item={item} />
         {item.for_you ? (
           <View style={[styles.chip, styles.chipForYou]}>
             <Sparkles size={9} color={L.accent} />
@@ -52,6 +53,25 @@ export default function NewsCard({ item, onPress }: Props) {
   );
 }
 
+/** Метки «Важное» и «Новое» — как в ленте лаунчера */
+export function NewsFlags({ item }: { item: NewsItem }) {
+  return (
+    <>
+      {item.important ? (
+        <View style={[styles.chip, styles.chipImportant]}>
+          <Zap size={9} color="#fbbf24" />
+          <Text style={[styles.chipText, { color: '#fbbf24', marginLeft: 4 }]}>Важное</Text>
+        </View>
+      ) : null}
+      {isFreshNews(item.created_at) ? (
+        <View style={[styles.chip, styles.chipFresh]}>
+          <Text style={[styles.chipText, { color: L.success }]}>Новое</Text>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 const styles = themedStyles(() => ({
   card: {
     backgroundColor: '#09070c',
@@ -70,6 +90,8 @@ const styles = themedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  chipImportant: { backgroundColor: 'rgba(251,191,36,0.1)', borderColor: 'rgba(251,191,36,0.35)' },
+  chipFresh: { backgroundColor: 'rgba(52,211,153,0.1)', borderColor: 'rgba(52,211,153,0.35)' },
   chipForYou: { backgroundColor: 'rgba(255,0,110,0.1)', borderColor: 'rgba(255,0,110,0.3)' },
   chipText: { fontSize: 10, fontFamily: 'Tiny5', textTransform: 'uppercase', letterSpacing: 1 },
   date: {

@@ -15,6 +15,8 @@ export type Profile = {
   xp: number;
   is_pro: boolean;
   pro_until?: string | null;
+  /** стиль ника Pro: '' | solid:#RRGGBB | grad:#A,#B[,#C][;anim] */
+  nick_style?: string;
   frame_id: string;
   theme_id: string;
   launcher_theme_id?: string;

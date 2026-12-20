@@ -19,6 +19,7 @@ import CallOverlay from '@/components/CallOverlay';
 import GroupCallOverlay from '@/components/GroupCallOverlay';
 import OfflineBanner from '@/components/OfflineBanner';
 import UpdatePrompt from '@/components/UpdatePrompt';
+import BanScreen from '@/components/BanScreen';
 import VoiceBar from '@/components/voice/VoiceBar';
 import { initVoiceChannels } from '@/api/voiceChannel';
 import { setLauncherThemeById, useAppTheme } from '@/theme/appTheme';
@@ -93,6 +94,7 @@ export default function RootLayout() {
             <CallOverlay />
             <GroupCallOverlay />
             <UpdatePrompt />
+            <BanScreen />
           </AuthProvider>
         </ConnectivityProvider>
       </ThemeProvider>

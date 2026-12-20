@@ -39,9 +39,11 @@ import { useAuth } from '@/context/AuthContext';
 import { apiError } from '@/utils/apiError';
 import { L } from '@/constants/lustre';
 import { canModerate } from '@/utils/roles';
-import VoiceChannelsSection from '@/components/voice/VoiceChannelsSection';
+import ChannelsSection from '@/components/voice/ChannelsSection';
+import CommunityMembersSection from '@/components/community/CommunityMembersSection';
+import { communityUnreadTotal, useVoice, watchCommunity } from '@/api/voiceChannel';
 
-type TabKey = 'posts' | 'discussions' | 'about' | 'voice';
+type TabKey = 'posts' | 'discussions' | 'about' | 'voice' | 'members';
 type ComposerMode = 'publish' | 'discussion';
 
 type FeedItem = {
@@ -65,12 +67,17 @@ export default function CommunityDetailScreen() {
   const [posts, setPosts] = useState<CommunityPost[]>([]);
 
   const [activeTab, setActiveTab] = useState<TabKey>(
-    params.tab === 'discussions' ? 'discussions' : params.tab === 'voice' ? 'voice' : 'posts',
+    params.tab === 'discussions' ? 'discussions' : params.tab === 'voice' || params.tab === 'channels' ? 'voice' : params.tab === 'members' ? 'members' : 'posts',
   );
   const [composerMode, setComposerMode] = useState<ComposerMode | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [invite, setInvite] = useState<{ name: string; code: string } | null>(null);
+  const voice = useVoice();
+  const channelUnread = communityUnreadTotal(voice.communities[communityId]);
+
+  // каналы и непрочитанное нужны и вне вкладки «Каналы» — для счётчика на ней
+  useEffect(() => (communityId ? watchCommunity(communityId) : undefined), [communityId]);
 
   useEffect(() => {
     if (!communityId) return;
@@ -356,12 +363,13 @@ export default function CommunityDetailScreen() {
         </View>
       </View>
 
-      <View style={styles.tabs}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
         {(
           [
             { id: 'posts' as TabKey, label: 'Посты', count: feed.length },
             { id: 'discussions' as TabKey, label: 'Обсуждения', count: posts.length },
-            { id: 'voice' as TabKey, label: 'Голос', count: 0 },
+            { id: 'voice' as TabKey, label: 'Каналы', count: 0, unread: channelUnread },
+            { id: 'members' as TabKey, label: 'Участники', count: 0 },
             { id: 'about' as TabKey, label: 'О чём', count: 0 },
           ]
         ).map((t) => (
@@ -372,10 +380,15 @@ export default function CommunityDetailScreen() {
             <Text style={[styles.tabText, activeTab === t.id && styles.tabTextOn]}>
               {t.label}
               {t.count ? <Text style={styles.tabCount}> ({t.count})</Text> : null}
+              {'unread' in t && t.unread && (t.unread.mentions || t.unread.unread) ? (
+                <Text style={[styles.tabUnread, t.unread.mentions > 0 && styles.tabMention]}>
+                  {' '}{t.unread.mentions > 0 ? `@${Math.min(t.unread.mentions, 99)}` : `●${Math.min(t.unread.unread, 99)}`}
+                </Text>
+              ) : null}
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {canPost && activeTab === 'posts' ? (
         <View style={styles.actions}>
@@ -435,7 +448,12 @@ export default function CommunityDetailScreen() {
       {activeTab === 'voice' ? (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {hero}
-          <VoiceChannelsSection communityId={community.ID} communityName={community.name} />
+          <ChannelsSection communityId={community.ID} communityName={community.name} />
+        </ScrollView>
+      ) : activeTab === 'members' ? (
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {hero}
+          <CommunityMembersSection communityId={community.ID} />
         </ScrollView>
       ) : activeTab === 'about' ? (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -665,7 +683,7 @@ const styles = themedStyles(() => ({
 
   tabs: { flexDirection: 'row', gap: 6, marginTop: 14 },
   tab: {
-    flex: 1,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: L.border,
     borderRadius: 0,
@@ -676,6 +694,8 @@ const styles = themedStyles(() => ({
   tabOn: { borderColor: L.accent, backgroundColor: 'rgba(255,0,110,0.14)' },
   tabText: { color: L.muted, fontSize: 11, fontFamily: 'Tiny5', textTransform: 'uppercase', letterSpacing: 0.5 },
   tabTextOn: { color: '#fff' },
+  tabUnread: { fontSize: 10, fontFamily: 'JetBrainsMono_700Bold', color: L.violet },
+  tabMention: { color: L.accent },
   tabCount: { fontSize: 10, fontFamily: 'JetBrainsMono_400Regular', opacity: 0.7 },
 
   actions: { flexDirection: 'row', gap: 8, marginTop: 12 },

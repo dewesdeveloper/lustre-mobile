@@ -43,7 +43,7 @@ export interface PickedFile {
 /** Загрузка вложения в чат (диалог или группа) в приватный бакет. */
 export async function uploadChatAttachment(
   file: PickedFile,
-  target: { conversationId?: number; groupId?: number },
+  target: { conversationId?: number; groupId?: number; channelId?: number },
 ): Promise<ChatAttachment> {
   const fd = new FormData();
   fd.append('file', {
@@ -51,7 +51,9 @@ export async function uploadChatAttachment(
     name: file.name,
     type: file.mimeType || 'application/octet-stream',
   } as unknown as Blob);
-  const qs = target.groupId ? `group_id=${target.groupId}` : `conversation_id=${target.conversationId}`;
+  const qs = target.channelId
+    ? `channel_id=${target.channelId}`
+    : target.groupId ? `group_id=${target.groupId}` : `conversation_id=${target.conversationId}`;
   const res = await api.post(`/upload/chat?${qs}`, fd, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });

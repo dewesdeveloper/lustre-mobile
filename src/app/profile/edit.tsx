@@ -27,6 +27,7 @@ import {
   type PrivacySettings,
   type ShopItem,
 } from '@/api/profile';
+import NickStyleSection from '@/components/profile/NickStyleSection';
 import TagsEditor from '@/components/profile/TagsEditor';
 import { Button, ErrorText, Input, Label } from '@/components/ui/form';
 import { L } from '@/constants/lustre';
@@ -530,6 +531,11 @@ export default function EditProfileScreen() {
               <ErrorText>{privacyError}</ErrorText>
             </View>
           )}
+        </Panel>
+
+        {/* НИК LUSTRE PRO — сохраняется сразу */}
+        <Panel title="НИК LUSTRE PRO">
+          <NickStyleSection />
         </Panel>
 
         {/* ДЕЙСТВИЯ */}

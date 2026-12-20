@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 // Держим значения в памяти, синхронизируя с защищённым хранилищем.
 const mem = new Map<string, string>();
 
-const KEYS = ['token', 'user', 'deviceId', 'deviceTokens', 'pushToken', 'adultConsent', 'adultOffered'] as const;
+const KEYS = ['token', 'user', 'deviceId', 'deviceTokens', 'pushToken', 'adultConsent', 'adultOffered', 'catalogKind'] as const;
 
 /** Загружает сохранённые значения в память — вызвать один раз при старте. */
 export async function hydrateStorage(): Promise<void> {

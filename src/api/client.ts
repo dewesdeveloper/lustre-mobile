@@ -5,6 +5,7 @@ import { API_URL } from './config';
 import { getCachedDeviceInfo } from './device';
 import { allDeviceTokens } from './deviceTokens';
 import { getCached, setStored } from './storage';
+import { banFromPayload, reportBan } from '../utils/banState';
 
 // eslint-disable-next-line import/no-named-as-default-member -- axios.create — штатный API
 const api = axios.create({
@@ -15,6 +16,11 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (config.baseURL !== API_URL || !/^\/(?![\/\\])/.test(config.url ?? '') || /[\r\n\t]/.test(config.url ?? '')) {
+    throw new Error('Expected a local API path');
+  }
+  if (!config.timeout && (config.url?.startsWith('/auth/') || config.url?.startsWith('/telegram-bot/'))) config.timeout = 20000;
+  if (!config.timeout && config.method === 'get') config.timeout = 30000;
   const token = getCached('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -39,12 +45,17 @@ api.interceptors.response.use(
   (response) => {
     const issued = (response.data as { token?: unknown } | undefined)?.token;
     const url = response.config?.url || '';
-    if (typeof issued === 'string' && issued && !url.startsWith('/calls/token')) {
+    if (typeof issued === 'string' && issued && url.startsWith('/auth/') && issued.split('.').length === 3) {
       void setStored('token', issued);
     }
     return response;
   },
   async (error) => {
+    // 403 с кодом бана (аккаунт или IP) — показываем экран бана с причиной и сроком
+    if (error?.response?.status === 403) {
+      const ban = banFromPayload(error.response.data);
+      if (ban) reportBan(ban);
+    }
     // 401 — токен мог истечь (живёт 72 ч): один раз продлеваем (на доверенном устройстве —
     // даже истёкший) и повторяем запрос. Без этого мобилка разлогинивала каждые 3 дня.
     const config = error?.config as RetryConfig | undefined;
